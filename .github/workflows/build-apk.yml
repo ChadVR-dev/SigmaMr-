@@ -1,4 +1,5 @@
-name: Build SigmaMR APK
+
+name: Build SigmaMR VR Box
 
 on:
   workflow_dispatch:
@@ -16,7 +17,7 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Create SigmaMR
+      - name: Create SigmaMR VR
         run: |
           mkdir -p app/src/main/java/com/sigmamr/app
 
@@ -62,8 +63,8 @@ jobs:
                   applicationId = "com.sigmamr.app"
                   minSdk = 23
                   targetSdk = 35
-                  versionCode = 3
-                  versionName = "3.0"
+                  versionCode = 4
+                  versionName = "4.0"
               }
 
               compileOptions {
@@ -94,7 +95,7 @@ jobs:
                   android:label="SigmaMR">
                   <activity
                       android:name=".MainActivity"
-                      android:screenOrientation="portrait"
+                      android:screenOrientation="landscape"
                       android:exported="true">
                       <intent-filter>
                           <action android:name="android.intent.action.MAIN"/>
@@ -111,12 +112,13 @@ jobs:
           import android.Manifest
           import android.content.pm.PackageManager
           import android.os.Bundle
+          import android.view.Gravity
+          import android.view.View
+          import android.view.WindowManager
+          import android.widget.*
           import android.graphics.Color
           import android.graphics.Typeface
-          import android.view.Gravity
-          import android.widget.*
-          import android.view.ViewGroup
-          import android.widget.FrameLayout
+          import android.content.pm.ActivityInfo
           import androidx.activity.ComponentActivity
           import androidx.activity.result.contract.ActivityResultContracts
           import androidx.camera.core.CameraSelector
@@ -127,96 +129,63 @@ jobs:
 
           class MainActivity : ComponentActivity() {
 
-              private lateinit var previewView: PreviewView
+              private lateinit var leftCamera: PreviewView
+              private lateinit var rightCamera: PreviewView
 
-              private val cameraPermissionLauncher =
+              private val permissionLauncher =
                   registerForActivityResult(
                       ActivityResultContracts.RequestPermission()
                   ) { granted ->
-                      if (granted) {
-                          startCamera()
-                      } else {
-                          Toast.makeText(
-                              this,
-                              "Permissão da câmera necessária",
-                              Toast.LENGTH_LONG
-                          ).show()
-                      }
+                      if (granted) startCamera()
+                      else Toast.makeText(
+                          this,
+                          "A câmera é necessária para o SigmaMR",
+                          Toast.LENGTH_LONG
+                      ).show()
                   }
 
               override fun onCreate(savedInstanceState: Bundle?) {
                   super.onCreate(savedInstanceState)
 
-                  window.statusBarColor = Color.BLACK
-                  window.navigationBarColor = Color.BLACK
+                  requestedOrientation =
+                      ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
 
-                  val root = FrameLayout(this)
+                  window.addFlags(
+                      WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                  )
 
-                  previewView = PreviewView(this).apply {
-                      implementationMode =
-                          PreviewView.ImplementationMode.COMPATIBLE
+                  window.decorView.systemUiVisibility = (
+                      View.SYSTEM_UI_FLAG_FULLSCREEN
+                      or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                      or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                      or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                      or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                      or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                  )
+
+                  val root = LinearLayout(this).apply {
+                      orientation = LinearLayout.HORIZONTAL
+                      setBackgroundColor(Color.BLACK)
                   }
+
+                  leftCamera = PreviewView(this)
+                  rightCamera = PreviewView(this)
+
+                  leftCamera.implementationMode =
+                      PreviewView.ImplementationMode.COMPATIBLE
+                  rightCamera.implementationMode =
+                      PreviewView.ImplementationMode.COMPATIBLE
 
                   root.addView(
-                      previewView,
-                      FrameLayout.LayoutParams(-1, -1)
+                      createEye(leftCamera, "ESQUERDO"),
+                      LinearLayout.LayoutParams(0, -1, 1f)
                   )
 
-                  val panel = LinearLayout(this).apply {
-                      orientation = LinearLayout.VERTICAL
-                      gravity = Gravity.CENTER
-                      setPadding(24, 24, 24, 24)
-                      setBackgroundColor(Color.argb(220, 8, 18, 35))
-                  }
-
-                  val title = TextView(this).apply {
-                      text = "SIGMA MR"
-                      textSize = 30f
-                      typeface = Typeface.DEFAULT_BOLD
-                      gravity = Gravity.CENTER
-                      setTextColor(Color.rgb(0, 220, 255))
-                  }
-                  panel.addView(title)
-
-                  val subtitle = TextView(this).apply {
-                      text = "MIXED REALITY EXPERIENCE"
-                      textSize = 11f
-                      gravity = Gravity.CENTER
-                      setTextColor(Color.WHITE)
-                  }
-                  panel.addView(subtitle)
-
-                  val features = listOf(
-                      "MAPAS 360°",
-                      "NAVEGADOR",
-                      "YOUTUBE",
-                      "MODELOS 3D",
-                      "HAND TRACKING"
+                  root.addView(
+                      createEye(rightCamera, "DIREITO"),
+                      LinearLayout.LayoutParams(0, -1, 1f)
                   )
 
-                  features.forEach { feature ->
-                      val button = Button(this).apply {
-                          text = feature
-                          setOnClickListener {
-                              Toast.makeText(
-                                  this@MainActivity,
-                                  "$feature - EM DESENVOLVIMENTO",
-                                  Toast.LENGTH_SHORT
-                              ).show()
-                          }
-                      }
-                      panel.addView(button)
-                  }
-
-                  val panelParams = FrameLayout.LayoutParams(
-                      -1,
-                      ViewGroup.LayoutParams.WRAP_CONTENT,
-                      Gravity.CENTER
-                  ).apply {
-                      setMargins(28, 28, 28, 28)
-                  }
-
-                  root.addView(panel, panelParams)
                   setContentView(root)
 
                   if (
@@ -227,30 +196,126 @@ jobs:
                   ) {
                       startCamera()
                   } else {
-                      cameraPermissionLauncher.launch(
+                      permissionLauncher.launch(
                           Manifest.permission.CAMERA
                       )
                   }
               }
 
+              private fun createEye(
+                  camera: PreviewView,
+                  eye: String
+              ): FrameLayout {
+                  val frame = FrameLayout(this)
+
+                  frame.addView(
+                      camera,
+                      FrameLayout.LayoutParams(-1, -1)
+                  )
+
+                  val panel = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      gravity = Gravity.CENTER
+                      setPadding(10, 12, 10, 12)
+                      background = android.graphics.drawable.GradientDrawable().apply {
+                          setColor(Color.argb(225, 8, 12, 22))
+                          cornerRadius = 28f
+                          setStroke(2, Color.rgb(0, 180, 220))
+                      }
+                  }
+
+                  val title = TextView(this).apply {
+                      text = "SIGMA MR"
+                      textSize = 23f
+                      gravity = Gravity.CENTER
+                      typeface = Typeface.DEFAULT_BOLD
+                      setTextColor(Color.rgb(0, 220, 255))
+                  }
+                  panel.addView(title)
+
+                  val subtitle = TextView(this).apply {
+                      text = "MIXED REALITY"
+                      textSize = 9f
+                      gravity = Gravity.CENTER
+                      setTextColor(Color.LTGRAY)
+                  }
+                  panel.addView(subtitle)
+
+                  val items = listOf(
+                      "⌂   INÍCIO",
+                      "▤   MAPAS 360°",
+                      "▶   YOUTUBE",
+                      "◎   NAVEGADOR",
+                      "◇   MODELOS 3D",
+                      "✋   HAND TRACKING"
+                  )
+
+                  items.forEach { item ->
+                      val button = Button(this).apply {
+                          text = item
+                          textSize = 11f
+                          setTextColor(Color.WHITE)
+                          setBackgroundColor(Color.rgb(28, 34, 48))
+                          setOnClickListener {
+                              Toast.makeText(
+                                  this@MainActivity,
+                                  "$item - EM DESENVOLVIMENTO",
+                                  Toast.LENGTH_SHORT
+                              ).show()
+                          }
+                      }
+
+                      panel.addView(
+                          button,
+                          LinearLayout.LayoutParams(-1, 43).apply {
+                              setMargins(0, 3, 0, 3)
+                          }
+                      )
+                  }
+
+                  val params = FrameLayout.LayoutParams(
+                      (resources.displayMetrics.widthPixels / 2.8f).toInt(),
+                      FrameLayout.LayoutParams.WRAP_CONTENT,
+                      Gravity.CENTER
+                  )
+
+                  params.setMargins(8, 8, 8, 8)
+                  frame.addView(panel, params)
+
+                  return frame
+              }
+
               private fun startCamera() {
-                  val cameraProviderFuture =
+                  val future =
                       ProcessCameraProvider.getInstance(this)
 
-                  cameraProviderFuture.addListener({
-                      val cameraProvider = cameraProviderFuture.get()
-                      val preview = Preview.Builder().build()
+                  future.addListener({
+                      val provider = future.get()
 
-                      preview.surfaceProvider =
-                          previewView.surfaceProvider
+                      val leftPreview = Preview.Builder().build()
+                      val rightPreview = Preview.Builder().build()
 
-                      cameraProvider.unbindAll()
+                      leftPreview.surfaceProvider =
+                          leftCamera.surfaceProvider
+                      rightPreview.surfaceProvider =
+                          rightCamera.surfaceProvider
 
-                      cameraProvider.bindToLifecycle(
-                          this,
-                          CameraSelector.DEFAULT_BACK_CAMERA,
-                          preview
-                      )
+                      try {
+                          provider.unbindAll()
+                          provider.bindToLifecycle(
+                              this,
+                              CameraSelector.DEFAULT_BACK_CAMERA,
+                              leftPreview,
+                              rightPreview
+                          )
+                      } catch (e: Exception) {
+                          Toast.makeText(
+                              this,
+                              "Não foi possível abrir as duas visões da câmera neste aparelho.",
+                              Toast.LENGTH_LONG
+                          ).show()
+                      }
+
                   }, ContextCompat.getMainExecutor(this))
               }
           }
@@ -265,6 +330,6 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: SigmaMR-debug-apk
+          name: SigmaMR-VR-Box
           path: app/build/outputs/apk/debug/app-debug.apk
           
