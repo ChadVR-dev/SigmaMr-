@@ -62,8 +62,8 @@ jobs:
                   applicationId = "com.sigmamr.app"
                   minSdk = 23
                   targetSdk = 35
-                  versionCode = 2
-                  versionName = "2.0"
+                  versionCode = 3
+                  versionName = "3.0"
               }
 
               compileOptions {
@@ -91,8 +91,7 @@ jobs:
 
               <application
                   android:theme="@android:style/Theme.Material.NoActionBar"
-                  android:label="SigmaMR"
-                  android:usesCleartextTraffic="true">
+                  android:label="SigmaMR">
                   <activity
                       android:name=".MainActivity"
                       android:screenOrientation="portrait"
@@ -113,22 +112,37 @@ jobs:
           import android.content.pm.PackageManager
           import android.os.Bundle
           import android.graphics.Color
-          import android.view.Gravity
-          import android.view.View
-          import android.widget.*
           import android.graphics.Typeface
+          import android.view.Gravity
+          import android.widget.*
+          import android.view.ViewGroup
+          import android.widget.FrameLayout
           import androidx.activity.ComponentActivity
+          import androidx.activity.result.contract.ActivityResultContracts
           import androidx.camera.core.CameraSelector
           import androidx.camera.core.Preview
           import androidx.camera.lifecycle.ProcessCameraProvider
           import androidx.camera.view.PreviewView
-          import androidx.core.app.ActivityCompat
           import androidx.core.content.ContextCompat
 
           class MainActivity : ComponentActivity() {
 
               private lateinit var previewView: PreviewView
-              private val permissionCode = 100
+
+              private val cameraPermissionLauncher =
+                  registerForActivityResult(
+                      ActivityResultContracts.RequestPermission()
+                  ) { granted ->
+                      if (granted) {
+                          startCamera()
+                      } else {
+                          Toast.makeText(
+                              this,
+                              "Permissão da câmera necessária",
+                              Toast.LENGTH_LONG
+                          ).show()
+                      }
+                  }
 
               override fun onCreate(savedInstanceState: Bundle?) {
                   super.onCreate(savedInstanceState)
@@ -138,9 +152,10 @@ jobs:
 
                   val root = FrameLayout(this)
 
-                  previewView = PreviewView(this)
-                  previewView.implementationMode =
-                      PreviewView.ImplementationMode.COMPATIBLE
+                  previewView = PreviewView(this).apply {
+                      implementationMode =
+                          PreviewView.ImplementationMode.COMPATIBLE
+                  }
 
                   root.addView(
                       previewView,
@@ -195,7 +210,7 @@ jobs:
 
                   val panelParams = FrameLayout.LayoutParams(
                       -1,
-                      FrameLayout.LayoutParams.WRAP_CONTENT,
+                      ViewGroup.LayoutParams.WRAP_CONTENT,
                       Gravity.CENTER
                   ).apply {
                       setMargins(28, 28, 28, 28)
@@ -204,22 +219,18 @@ jobs:
                   root.addView(panel, panelParams)
                   setContentView(root)
 
-                  if (hasCameraPermission()) {
+                  if (
+                      ContextCompat.checkSelfPermission(
+                          this,
+                          Manifest.permission.CAMERA
+                      ) == PackageManager.PERMISSION_GRANTED
+                  ) {
                       startCamera()
                   } else {
-                      ActivityCompat.requestPermissions(
-                          this,
-                          arrayOf(Manifest.permission.CAMERA),
-                          permissionCode
+                      cameraPermissionLauncher.launch(
+                          Manifest.permission.CAMERA
                       )
                   }
-              }
-
-              private fun hasCameraPermission(): Boolean {
-                  return ContextCompat.checkSelfPermission(
-                      this,
-                      Manifest.permission.CAMERA
-                  ) == PackageManager.PERMISSION_GRANTED
               }
 
               private fun startCamera() {
@@ -228,41 +239,19 @@ jobs:
 
                   cameraProviderFuture.addListener({
                       val cameraProvider = cameraProviderFuture.get()
-
                       val preview = Preview.Builder().build()
+
                       preview.surfaceProvider =
                           previewView.surfaceProvider
 
                       cameraProvider.unbindAll()
+
                       cameraProvider.bindToLifecycle(
                           this,
                           CameraSelector.DEFAULT_BACK_CAMERA,
                           preview
                       )
                   }, ContextCompat.getMainExecutor(this))
-              }
-
-              override fun onRequestPermissionsResult(
-                  requestCode: Int,
-                  permissions: Array<out String>,
-                  grantResults: IntArray
-              ) {
-                  super.onRequestPermissionsResult(
-                      requestCode, permissions, grantResults
-                  )
-
-                  if (requestCode == permissionCode &&
-                      grantResults.isNotEmpty() &&
-                      grantResults[0] == PackageManager.PERMISSION_GRANTED
-                  ) {
-                      startCamera()
-                  } else {
-                      Toast.makeText(
-                          this,
-                          "Permissão da câmera necessária",
-                          Toast.LENGTH_LONG
-                      ).show()
-                  }
               }
           }
           EOF
@@ -278,3 +267,4 @@ jobs:
         with:
           name: SigmaMR-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+          
